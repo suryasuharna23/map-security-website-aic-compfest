@@ -1,0 +1,826 @@
+"use client"
+import { useState, useCallback } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Car,
+  Bike,
+  FootprintsIcon as Walk,
+  AlertTriangle,
+  CheckCircle,
+  TrendingUp,
+  LocateFixed,
+  BarChartIcon,
+  MapPin,
+  Shield,
+} from "lucide-react"
+import { MapContainer, TileLayer, Marker } from "react-leaflet"
+import L from "leaflet"
+import "leaflet/dist/leaflet.css"
+import { ResponsiveContainer, LineChart, XAxis, YAxis, Tooltip, Line, BarChart, Bar, CartesianGrid } from "recharts"
+import { Badge } from "@/components/ui/badge"
+
+// Fix for default marker icon issue with Webpack/Leaflet
+delete (L.Icon.Default as any).prototype._getIconUrl
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon-2x.png",
+  iconUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon.png",
+  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png",
+})
+
+type CheckRouteProps = {}
+
+const mapContainerStyle = {
+  width: "100%",
+  height: "100%",
+}
+
+const defaultCenter = {
+  lat: -6.2088,
+  lng: 106.8456,
+}
+
+export function CheckRoute({}: CheckRouteProps) {
+  const [startLocation, setStartLocation] = useState("")
+  const [destination, setDestination] = useState("")
+  const [transportMode, setTransportMode] = useState("DRIVING")
+  const [departureTime, setDepartureTime] = useState("")
+  const [routeResult, setRouteResult] = useState<any>(null)
+  const [isLoading, setIsLoading] = useState(false)
+  const [showAlternatives, setShowAlternatives] = useState(false)
+  const [showMoreAlternatives, setShowMoreAlternatives] = useState(false)
+
+  // Custom icon function for Leaflet markers
+  const createCustomIcon = (color: string) => {
+    return new L.Icon({
+      iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${color}.png`,
+      shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png",
+      iconSize: [25, 41],
+      iconAnchor: [12, 41],
+      popupAnchor: [1, -34],
+      shadowSize: [41, 41],
+    })
+  }
+
+  const startMarkerIcon = createCustomIcon("green") // Green for start
+  const destinationMarkerIcon = createCustomIcon("red") // Red for destination
+
+  const handleCheckRoute = useCallback(() => {
+    if (!startLocation || !destination) {
+      alert("Mohon masukkan lokasi awal dan tujuan.")
+      return
+    }
+
+    setIsLoading(true)
+    setRouteResult(null)
+
+    // Simulate coordinates for start and destination
+    const originCoords = { lat: -6.2088 + Math.random() * 0.02 - 0.01, lng: 106.8456 + Math.random() * 0.02 - 0.01 }
+    const destCoords = { lat: -6.2088 + Math.random() * 0.04 - 0.02, lng: 106.8456 + Math.random() * 0.04 - 0.02 }
+
+    // Simulate route calculation and safety analysis
+    setTimeout(() => {
+      const isSafe = Math.random() > 0.3 // Simulate safety
+      const totalDistance = (Math.random() * 10 + 5).toFixed(1) // Simulate distance
+      const totalDuration = Math.round(Math.random() * 30 + 10) // Simulate duration
+
+      if (isSafe) {
+        setRouteResult({
+          safe: true,
+          distance: `${totalDistance} km`,
+          eta: `${totalDuration} menit`,
+          securityScore: (Math.random() * (9.5 - 7.0) + 7.0).toFixed(1),
+          routeDetails: "Rute ini diperkirakan aman berdasarkan data terkini.",
+          origin: originCoords,
+          destination: destCoords,
+        })
+      } else {
+        setRouteResult({
+          safe: false,
+          reason: "Terdapat laporan insiden di beberapa titik rute ini. Disarankan mencari alternatif.",
+          alternativeRoutes: [
+            { name: "Rute Alternatif 1 (Teraman)", distance: "6.0 km", eta: "20 menit", securityScore: "7.2" },
+            { name: "Rute Alternatif 2 (Tercepat)", distance: "5.5 km", eta: "18 menit", securityScore: "6.8" },
+          ],
+          origin: originCoords,
+          destination: destCoords,
+        })
+      }
+      setIsLoading(false)
+    }, 1500) // Simulate network delay
+  }, [startLocation, destination, transportMode])
+
+  // Dummy data for Top Route Risk Factors Chart
+  const riskFactorsData = [
+    { name: "Minim Penerangan", value: 30 },
+    { name: "Tingkat Kejahatan Tinggi", value: 25 },
+    { name: "Kurang CCTV", value: 20 },
+    { name: "Area Sepi", value: 15 },
+    { name: "Jalan Rusak", value: 10 },
+  ]
+
+  return (
+    <div className="flex flex-col gap-6 h-full">
+      {/* Enhanced Hero Section */}
+      <div className="relative bg-gradient-to-r from-blue-600 via-blue-700 to-blue-800 rounded-xl p-6 text-white overflow-hidden">
+        <div className="absolute inset-0 bg-black/20"></div>
+        <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-3xl"></div>
+        <div className="absolute bottom-0 left-0 w-24 h-24 bg-blue-300/20 rounded-full blur-2xl"></div>
+        
+        <div className="relative z-10">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="p-3 bg-white/20 rounded-full">
+              <LocateFixed className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold">Cek Rute Aman</h1>
+              <p className="text-blue-100 text-sm">Temukan jalur teraman untuk perjalanan Anda</p>
+            </div>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
+              <div className="flex items-center space-x-2 mb-2">
+                <CheckCircle className="w-5 h-5 text-green-300" />
+                <span className="text-sm font-medium">Analisis Real-time</span>
+              </div>
+              <p className="text-xs text-blue-100">Data keamanan terkini dari komunitas</p>
+            </div>
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
+              <div className="flex items-center space-x-2 mb-2">
+                <TrendingUp className="w-5 h-5 text-yellow-300" />
+                <span className="text-sm font-medium">Skor Keamanan</span>
+              </div>
+              <p className="text-xs text-blue-100">Penilaian berdasarkan data historis</p>
+            </div>
+            <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4">
+              <div className="flex items-center space-x-2 mb-2">
+                <AlertTriangle className="w-5 h-5 text-orange-300" />
+                <span className="text-sm font-medium">Rute Alternatif</span>
+              </div>
+              <p className="text-xs text-blue-100">Opsi jalur lebih aman tersedia</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Enhanced Planning Card */}
+      <Card className="bg-white shadow-lg border-0 overflow-hidden">
+        <CardHeader className="bg-gradient-to-r from-gray-50 to-blue-50 border-b border-gray-100">
+          <CardTitle className="text-xl font-bold text-gray-800 flex items-center space-x-2">
+            <div className="p-2 bg-blue-100 rounded-full">
+              <Car className="w-5 h-5 text-blue-600" />
+            </div>
+            <span>Rencanakan Perjalanan Anda</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.5fr] gap-6">
+            {/* Enhanced Left Section - Form */}
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-gray-700 flex items-center space-x-2">
+                  <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                  <span>Lokasi Awal</span>
+                </label>
+                <div className="relative">
+                  <Input
+                    placeholder="Masukkan lokasi awal"
+                    value={startLocation}
+                    onChange={(e) => setStartLocation(e.target.value)}
+                    className="pl-4 pr-12 h-12 border-2 border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-lg text-sm"
+                  />
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    className="absolute right-2 top-2 h-8 w-8 p-0 hover:bg-blue-50"
+                  >
+                    <LocateFixed className="w-4 h-4 text-blue-600" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-gray-700 flex items-center space-x-2">
+                  <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                  <span>Tujuan</span>
+                </label>
+                <div className="relative">
+                  <Input
+                    placeholder="Masukkan tujuan"
+                    value={destination}
+                    onChange={(e) => setDestination(e.target.value)}
+                    className="pl-4 pr-12 h-12 border-2 border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-lg text-sm"
+                  />
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    className="absolute right-2 top-2 h-8 w-8 p-0 hover:bg-blue-50"
+                  >
+                    <LocateFixed className="w-4 h-4 text-blue-600" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <label className="text-sm font-semibold text-gray-700">Moda Transportasi</label>
+                  <Select value={transportMode} onValueChange={setTransportMode}>
+                    <SelectTrigger className="h-12 border-2 border-gray-200 focus:border-blue-500 rounded-lg">
+                      <SelectValue placeholder="Pilih moda" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="DRIVING">
+                        <div className="flex items-center space-x-2">
+                          <Car className="w-4 h-4 text-blue-600" />
+                          <span>Mobil</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="BICYCLING">
+                        <div className="flex items-center space-x-2">
+                          <Bike className="w-4 h-4 text-green-600" />
+                          <span>Motor</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="WALKING">
+                        <div className="flex items-center space-x-2">
+                          <Walk className="w-4 h-4 text-orange-600" />
+                          <span>Jalan Kaki</span>
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="space-y-3">
+                  <label className="text-sm font-semibold text-gray-700">Jam Keberangkatan</label>
+                  <Input
+                    type="time"
+                    value={departureTime}
+                    onChange={(e) => setDepartureTime(e.target.value)}
+                    className="h-12 border-2 border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-lg"
+                  />
+                </div>
+              </div>
+              
+              <Button
+                onClick={handleCheckRoute}
+                className="w-full h-12 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold rounded-lg shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
+                disabled={isLoading || !startLocation || !destination}
+              >
+                {isLoading ? (
+                  <div className="flex items-center space-x-2">
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>Mencari Rute...</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center space-x-2">
+                    <LocateFixed className="w-4 h-4" />
+                    <span>Cek Rute</span>
+                  </div>
+                )}
+              </Button>
+            </div>
+            
+            {/* Enhanced Right Section - Map */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-gray-800">Peta Rute</h3>
+                <div className="flex space-x-2">
+                  <div className="flex items-center space-x-1 text-xs">
+                    <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                    <span className="text-gray-600">Awal</span>
+                  </div>
+                  <div className="flex items-center space-x-1 text-xs">
+                    <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                    <span className="text-gray-600">Tujuan</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="relative w-full h-[400px] rounded-xl border-2 border-gray-200 overflow-hidden shadow-inner">
+                <MapContainer
+                  center={routeResult?.origin || defaultCenter}
+                  zoom={12}
+                  scrollWheelZoom={true}
+                  style={mapContainerStyle}
+                >
+                  <TileLayer
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  {routeResult?.origin && <Marker position={routeResult.origin} icon={startMarkerIcon} />}
+                  {routeResult?.destination && (
+                    <Marker position={routeResult.destination} icon={destinationMarkerIcon} />
+                  )}
+                </MapContainer>
+                
+                {/* Map overlay for empty state */}
+                {!routeResult && (
+                  <div className="absolute inset-0 bg-gradient-to-br from-blue-50/80 to-gray-50/80 backdrop-blur-[1px] flex items-center justify-center">
+                    <div className="text-center">
+                      <LocateFixed className="w-12 h-12 text-gray-400 mx-auto mb-3" />
+                      <p className="text-gray-600 font-medium">Masukkan lokasi untuk melihat rute</p>
+                      <p className="text-sm text-gray-500">Peta akan menampilkan jalur yang aman</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Route Analysis Results - Single Card */}
+      <Card className="bg-white border-gray-200">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg text-gray-800 flex items-center space-x-2">
+            <div className="p-2 bg-blue-100 rounded-full">
+              {routeResult ? (
+                routeResult.safe ? (
+                  <CheckCircle className="w-5 h-5 text-green-600" />
+                ) : (
+                  <AlertTriangle className="w-5 h-5 text-red-600" />
+                )
+              ) : (
+                <BarChartIcon className="w-5 h-5 text-blue-600" />
+              )}
+            </div>
+            <span>Hasil Analisis Rute</span>
+          </CardTitle>
+        </CardHeader>
+          <CardContent className="p-4">
+            {!routeResult ? (
+              // Placeholder when no route analysis yet - Compact
+              <div className="text-center py-6">
+                <div className="bg-gradient-to-br from-blue-100 to-indigo-100 rounded-full w-12 h-12 mx-auto mb-3 flex items-center justify-center">
+                  <BarChartIcon className="w-6 h-6 text-blue-500" />
+                </div>
+                <h3 className="text-sm font-semibold text-gray-800 mb-1">Belum Ada Pengecekan Rute</h3>
+                <p className="text-xs text-gray-600 mb-3">Masukkan lokasi untuk analisis keamanan</p>
+                <div className="bg-blue-100 rounded-lg p-2 border-l-4 border-blue-400">
+                  <p className="text-xs text-blue-700">
+                    Analisis dan rekomendasi keamanan akan muncul di sini
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {/* Route Analysis Results - Smaller Blue Theme */}
+                {routeResult.safe ? (
+                  <div className="space-y-2">
+                    {/* Safe Route Header - Compact Blue Theme */}
+                    <div className="relative bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg p-3 text-white">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-2">
+                          <div className="p-1 bg-white/20 rounded-full">
+                            <CheckCircle className="w-3 h-3 text-white" />
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-bold">Rute Aman</h3>
+                            <p className="text-xs text-blue-100">{routeResult.routeDetails}</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-lg font-bold">{routeResult.securityScore}/10</div>
+                          <div className="text-xs text-blue-100">Skor</div>
+                        </div>
+                      </div>
+                      
+                      {/* Compact Route Stats */}
+                      <div className="grid grid-cols-2 gap-2 mt-2">
+                        <div className="bg-white/10 backdrop-blur-sm rounded p-1.5 text-center">
+                          <div className="text-xs font-bold text-white">{routeResult.distance}</div>
+                          <div className="text-xs text-blue-100">Jarak</div>
+                        </div>
+                        <div className="bg-white/10 backdrop-blur-sm rounded p-1.5 text-center">
+                          <div className="text-xs font-bold text-white">{routeResult.eta}</div>
+                          <div className="text-xs text-blue-100">Waktu</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Compact Button */}
+                    <div className="flex justify-center">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        className="border-blue-300 text-blue-600 hover:bg-blue-50 hover:border-blue-400 text-xs py-1"
+                        onClick={() => setShowAlternatives(true)}
+                      >
+                        <MapPin className="w-3 h-3 mr-1" />
+                        Lihat Alternatif
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {/* Unsafe Route Header - Compact Blue Theme */}
+                    <div className="relative bg-gradient-to-r from-blue-600 to-blue-700 rounded-lg p-3 text-white">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-2">
+                          <div className="p-1 bg-white/20 rounded-full">
+                            <AlertTriangle className="w-3 h-3 text-white" />
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-bold">Rute Perlu Perhatian</h3>
+                            <p className="text-xs text-blue-100">{routeResult.reason}</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-lg font-bold">{routeResult.securityScore}/10</div>
+                          <div className="text-xs text-blue-100">Skor</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Alternative Routes - Compact */}
+                    <div className="space-y-2">
+                      <h4 className="text-xs font-semibold text-gray-800 flex items-center space-x-1">
+                        <TrendingUp className="w-3 h-3 text-blue-600" />
+                        <span>Rute Alternatif</span>
+                      </h4>
+                      
+                      <div className="grid grid-cols-1 gap-1">
+                        {routeResult.alternativeRoutes.slice(0, 2).map((route: any, index: number) => (
+                          <div
+                            key={index}
+                            className="bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg p-2 text-white"
+                          >
+                            <div className="flex items-center justify-between mb-1">
+                              <h5 className="font-semibold text-white text-xs">{route.name}</h5>
+                              <Badge 
+                                variant="secondary"
+                                className="bg-white/20 text-white text-xs px-1"
+                              >
+                                {route.securityScore}/10
+                              </Badge>
+                            </div>
+                            
+                            <div className="grid grid-cols-2 gap-1 text-xs">
+                              <span className="text-blue-100">{route.distance}</span>
+                              <span className="text-blue-100">{route.eta}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Compact More Button */}
+                    <div className="flex justify-center">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        className="border-blue-300 text-blue-600 hover:bg-blue-50 hover:border-blue-400 text-xs py-1"
+                        onClick={() => setShowMoreAlternatives(true)}
+                      >
+                        <MapPin className="w-3 h-3 mr-1" />
+
+            {!routeResult ? (
+              <div className="text-center py-6">
+                <div className="p-3 bg-blue-100 rounded-full inline-block mb-3">
+                  <BarChart className="w-12 h-12 text-blue-600" />
+                </div>
+                <p className="text-gray-500 text-xs">
+                  Analisis risiko akan muncul setelah pengecekan rute
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3">
+                  <div>
+                    <h4 className="text-xs font-semibold text-gray-800 mb-2">Tingkat Kejahatan</h4>
+                    <div className="space-y-1">
+                      {routeResult.riskFactors?.crimeRate?.map((factor: any, index: number) => (
+                        <div key={index} className="flex items-center justify-between p-2 bg-white/70 rounded-lg">
+                          <span className="text-xs text-gray-600">{factor.type}</span>
+                          <div className="flex items-center space-x-2">
+                            <div className="w-12 bg-gray-200 rounded-full h-1">
+                              <div
+                                className={`h-1 rounded-full ${
+                                  factor.level === 'Tinggi' ? 'bg-red-500' : 
+                                  factor.level === 'Sedang' ? 'bg-yellow-500' : 'bg-green-500'
+                                }`}
+                                style={{ width: `${factor.percentage}%` }}
+                              ></div>
+                            </div>
+                            <span className={`text-xs font-bold ${
+                              factor.level === 'Tinggi' ? 'text-red-600' : 
+                              factor.level === 'Sedang' ? 'text-yellow-600' : 'text-green-600'
+                            }`}>
+                              {factor.level}
+                            </span>
+                          </div>
+                        </div>
+                      )) || (
+                        <div className="text-center py-4">
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="bg-blue-100 rounded p-2 text-center">
+                              <div className="text-xs font-bold text-blue-800">25%</div>
+                              <div className="text-xs text-blue-600">Rendah</div>
+                            </div>
+                            <div className="bg-yellow-100 rounded p-2 text-center">
+                              <div className="text-xs font-bold text-yellow-800">45%</div>
+                              <div className="text-xs text-yellow-600">Sedang</div>
+                            </div>
+                            <div className="bg-green-100 rounded p-2 text-center">
+                              <div className="text-xs font-bold text-green-800">{routeResult.securityScore * 10}%</div>
+                              <div className="text-xs text-green-600">Skor</div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <h4 className="text-xs font-semibold text-gray-800 mb-2">Infrastruktur Keamanan</h4>
+                    <div className="space-y-1">
+                      {routeResult.riskFactors?.securityInfrastructure?.map((infra: any, index: number) => (
+                        <div key={index} className="flex items-center justify-between p-2 bg-white/70 rounded-lg">
+                          <span className="text-xs text-gray-600">{infra.type}</span>
+                          <div className="flex items-center space-x-2">
+                            <div className="w-12 bg-gray-200 rounded-full h-1">
+                              <div
+                                className="h-1 rounded-full bg-blue-500"
+                                style={{ width: `${infra.coverage}%` }}
+                              ></div>
+                            </div>
+                            <span className="text-xs font-bold text-blue-600">{infra.coverage}%</span>
+                          </div>
+                        </div>
+                      )) || (
+                        <div className="text-center py-4">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="bg-blue-100 rounded p-2 text-center">
+                              <div className="text-xs font-bold text-blue-800">85%</div>
+                              <div className="text-xs text-blue-600">CCTV</div>
+                            </div>
+                            <div className="bg-blue-100 rounded p-2 text-center">
+                              <div className="text-xs font-bold text-blue-800">72%</div>
+                              <div className="text-xs text-blue-600">Patrol</div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+      {/* Route Analysis Results - Single Card */}
+      <Card className="bg-white border-gray-200">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg text-gray-800 flex items-center space-x-2">
+            <div className="p-2 bg-blue-100 rounded-full">
+              {routeResult ? (
+                routeResult.safe ? (
+                  <CheckCircle className="w-5 h-5 text-green-600" />
+                ) : (
+                  <AlertTriangle className="w-5 h-5 text-red-600" />
+                )
+              ) : (
+                <BarChartIcon className="w-5 h-5 text-blue-600" />
+              )}
+            </div>
+            <span>Hasil Analisis Rute</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-6">
+          {!routeResult ? (
+            // Placeholder when no route analysis yet
+            <div className="text-center py-12">
+              <div className="bg-gradient-to-br from-blue-100 to-indigo-100 rounded-full w-20 h-20 mx-auto mb-4 flex items-center justify-center">
+                <BarChartIcon className="w-10 h-10 text-blue-500" />
+              </div>
+              <h3 className="text-lg font-semibold text-gray-800 mb-2">Belum Ada Pengecekan Rute</h3>
+              <p className="text-gray-600 mb-4">Masukkan lokasi asal dan tujuan untuk memulai analisis keamanan rute</p>
+              <div className="bg-blue-50 rounded-lg p-4 border-l-4 border-blue-400">
+                <p className="text-sm text-blue-700">
+                  Sistem akan menganalisis tingkat keamanan rute dan memberikan rekomendasi terbaik
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {/* Main Route Result */}
+              {routeResult.safe ? (
+                <div className="space-y-4">
+                  {/* Safe Route Header */}
+                  <div className="relative bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-4 text-white">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <div className="p-2 bg-white/20 rounded-full">
+                          <CheckCircle className="w-5 h-5 text-white" />
+                        </div>
+                        <div>
+                          <h3 className="text-lg font-bold">Rute Aman</h3>
+                          <p className="text-sm text-green-100">{routeResult.routeDetails}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-2xl font-bold">{routeResult.securityScore}/10</div>
+                        <div className="text-xs text-green-100">Skor Keamanan</div>
+                      </div>
+                    </div>
+                    
+                    {/* Route Stats */}
+                    <div className="grid grid-cols-2 gap-4 mt-4">
+                      <div className="bg-white/10 backdrop-blur-sm rounded-lg p-3 text-center">
+                        <div className="text-lg font-bold text-white">{routeResult.distance}</div>
+                        <div className="text-xs text-green-100">Estimasi Jarak</div>
+                      </div>
+                      <div className="bg-white/10 backdrop-blur-sm rounded-lg p-3 text-center">
+                        <div className="text-lg font-bold text-white">{routeResult.eta}</div>
+                        <div className="text-xs text-green-100">Estimasi Waktu</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Button for Route Suggestions */}
+                  <div className="flex justify-center">
+                    <Button 
+                      variant="outline" 
+                      className="border-green-300 text-green-600 hover:bg-green-50 hover:border-green-400"
+                      onClick={() => {
+                        setShowAlternatives(true);
+                      }}
+                    >
+                      <MapPin className="w-4 h-4 mr-2" />
+                      Lihat Rute Alternatif Lainnya
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Unsafe Route Header */}
+                  <div className="relative bg-gradient-to-r from-red-500 to-orange-600 rounded-lg p-4 text-white">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <div className="p-2 bg-white/20 rounded-full">
+                          <AlertTriangle className="w-5 h-5 text-white" />
+                        </div>
+                        <div>
+                          <h3 className="text-lg font-bold">Rute Kurang Aman</h3>
+                          <p className="text-sm text-red-100">{routeResult.reason}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-2xl font-bold">{routeResult.securityScore}/10</div>
+                        <div className="text-xs text-red-100">Skor Keamanan</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Alternative Routes */}
+                  <div className="space-y-3">
+                    <h4 className="text-base font-semibold text-gray-800 flex items-center space-x-2">
+                      <TrendingUp className="w-4 h-4 text-blue-600" />
+                      <span>Rute Alternatif Direkomendasikan</span>
+                    </h4>
+                    
+                    <div className="grid grid-cols-1 gap-3">
+                      {routeResult.alternativeRoutes.map((route: any, index: number) => (
+                        <div
+                          key={index}
+                          className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-lg p-4 text-white hover:shadow-md transition-shadow"
+                        >
+                          <div className="flex items-center justify-between mb-2">
+                            <h5 className="font-semibold text-white">{route.name}</h5>
+                            <Badge 
+                              variant="secondary"
+                              className={route.securityScore >= 7 ? "bg-green-500 text-white" : "bg-yellow-500 text-white"}
+                            >
+                              {route.securityScore}/10
+                            </Badge>
+                          </div>
+                          
+                          <div className="grid grid-cols-2 gap-3 text-sm mb-3">
+                            <div className="flex items-center space-x-2">
+                              <div className="w-2 h-2 bg-blue-200 rounded-full"></div>
+                              <span className="text-blue-100">Jarak: {route.distance}</span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <div className="w-2 h-2 bg-green-200 rounded-full"></div>
+                              <span className="text-blue-100">Waktu: {route.eta}</span>
+                            </div>
+                          </div>
+                          
+                          <Button 
+                            variant="secondary" 
+                            size="sm" 
+                            className="w-full bg-white/20 border-white/30 text-white hover:bg-white/30"
+                          >
+                            Pilih Rute Ini
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Risk Analysis as Subset */}
+              <div className="border-t border-gray-200 pt-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-gray-800 flex items-center space-x-2">
+                    <Shield className="w-5 h-5 text-blue-600" />
+                    <span>Analisis Faktor Risiko</span>
+                  </h3>
+                  <Badge variant="outline" className="text-blue-600 border-blue-200">
+                    Real-time Data
+                  </Badge>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Crime Rate Analysis */}
+                  <div>
+                    <h4 className="text-base font-semibold text-gray-800 mb-3">Tingkat Kejahatan</h4>
+                    <div className="space-y-2">
+                      {[
+                        { type: 'Pencurian', level: routeResult.safe ? 'Rendah' : 'Tinggi', percentage: routeResult.safe ? 25 : 75 },
+                        { type: 'Perampokan', level: routeResult.safe ? 'Rendah' : 'Sedang', percentage: routeResult.safe ? 15 : 45 },
+                        { type: 'Kekerasan', level: routeResult.safe ? 'Rendah' : 'Sedang', percentage: routeResult.safe ? 10 : 35 },
+                        { type: 'Vandalisme', level: routeResult.safe ? 'Rendah' : 'Tinggi', percentage: routeResult.safe ? 20 : 60 }
+                      ].map((factor, index) => (
+                        <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <span className="text-sm text-gray-600">{factor.type}</span>
+                          <div className="flex items-center space-x-3">
+                            <div className="w-20 bg-gray-200 rounded-full h-2">
+                              <div
+                                className={`h-2 rounded-full ${
+                                  factor.level === 'Tinggi' ? 'bg-red-500' : 
+                                  factor.level === 'Sedang' ? 'bg-yellow-500' : 'bg-green-500'
+                                }`}
+                                style={{ width: `${factor.percentage}%` }}
+                              ></div>
+                            </div>
+                            <span className={`text-sm font-bold ${
+                              factor.level === 'Tinggi' ? 'text-red-600' : 
+                              factor.level === 'Sedang' ? 'text-yellow-600' : 'text-green-600'
+                            }`}>
+                              {factor.level}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Security Infrastructure */}
+                  <div>
+                    <h4 className="text-base font-semibold text-gray-800 mb-3">Infrastruktur Keamanan</h4>
+                    <div className="space-y-2">
+                      {[
+                        { type: 'CCTV', coverage: routeResult.safe ? 85 : 45 },
+                        { type: 'Pos Keamanan', coverage: routeResult.safe ? 70 : 30 },
+                        { type: 'Penerangan', coverage: routeResult.safe ? 90 : 60 },
+                        { type: 'Patroli', coverage: routeResult.safe ? 75 : 40 }
+                      ].map((infra, index) => (
+                        <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <span className="text-sm text-gray-600">{infra.type}</span>
+                          <div className="flex items-center space-x-3">
+                            <div className="w-20 bg-gray-200 rounded-full h-2">
+                              <div
+                                className="h-2 rounded-full bg-blue-500"
+                                style={{ width: `${infra.coverage}%` }}
+                              ></div>
+                            </div>
+                            <span className="text-sm font-bold text-blue-600">{infra.coverage}%</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Monthly Safety Trend */}
+                <div className="mt-6 bg-gray-50 rounded-lg p-4">
+                  <h4 className="text-base font-semibold text-gray-800 mb-3">Tren Keamanan Bulanan</h4>
+                  <div className="h-40">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={[
+                        { month: 'Jan', incidents: routeResult.safe ? 12 : 35 },
+                        { month: 'Feb', incidents: routeResult.safe ? 15 : 42 },
+                        { month: 'Mar', incidents: routeResult.safe ? 8 : 28 },
+                        { month: 'Apr', incidents: routeResult.safe ? 10 : 38 },
+                        { month: 'May', incidents: routeResult.safe ? 6 : 31 },
+                        { month: 'Jun', incidents: routeResult.safe ? 9 : 45 }
+                      ]}>
+                        <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                        <YAxis tick={{ fontSize: 12 }} />
+                        <Tooltip />
+                        <Line type="monotone" dataKey="incidents" stroke="#3b82f6" strokeWidth={2} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
